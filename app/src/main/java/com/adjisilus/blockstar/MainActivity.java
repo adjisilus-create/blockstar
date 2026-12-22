@@ -13,7 +13,7 @@ public class MainActivity extends Activity {
         web.getSettings().setDomStorageEnabled(true);
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
-                view.evaluateJavascript("document.body.appendChild(document.createElement('script')).src='extra.js'", null);
+                view.evaluateJavascript("for(const f of ['extra.js','carre.js']){const s=document.createElement('script');s.src=f;s.async=false;document.body.appendChild(s)}", null);
             }
         });
         web.loadUrl("file:///android_asset/index.html");
