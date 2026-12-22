@@ -4,18 +4,21 @@
 <style>
 html,body{margin:0;height:100%;overflow:hidden;touch-action:none;user-select:none;font-family:sans-serif;color:#fff}
 body{background:linear-gradient(#3f8efc,#bfe4ff)}
-canvas{width:100%;height:100%;display:block}
-button{position:fixed;width:64px;height:64px;border:2px solid #fff6;border-radius:18px;background:#1a1440aa;color:#fff;font-size:17px;font-weight:bold;touch-action:none}
+canvas#c{width:100%;height:100%;display:block}
+button{position:fixed;width:64px;height:64px;border:2px solid #fff6;border-radius:18px;background:#1a1440aa;color:#fff;font-size:16px;font-weight:bold;touch-action:none}
 #plus{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:28px;pointer-events:none}
+#barre{position:fixed;top:8px;left:100px;right:8px;display:flex;gap:4px;overflow:hidden;justify-content:center}
+#barre button{position:static;width:40px;height:40px;border-radius:6px;image-rendering:pixelated;flex-shrink:1}
+#barre .choisi{border:4px solid #ffe082}
 #menu{position:fixed;inset:0;background:linear-gradient(#1a1440ee,#7c4dffcc);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:2}
 #menu h1{margin:0;font-size:52px;color:#ffe082;text-shadow:0 5px 0 #ff4081}
 #menu button{position:static}
-#menu .perso{width:110px;height:80px;font-size:15px}
+#menu .perso{width:110px;height:76px}
 #menu .perso.choisi{border:4px solid #ffe082;background:#ff4081}
-#menu .gros{width:240px;height:52px;background:#2ecc71;font-size:22px}
-#menu .petit{width:240px;height:38px;font-size:14px}
+#menu .gros{width:240px;height:50px;background:#2ecc71;font-size:22px}
+#menu .petit{width:240px;height:36px;font-size:14px}
 </style>
-<canvas id="c"></canvas><div id="plus">+</div>
+<canvas id="c"></canvas><div id="plus">+</div><div id="barre"></div>
 <button id="f" style="left:80px;bottom:80px">▲</button>
 <button id="b" style="left:80px;bottom:10px">▼</button>
 <button id="l" style="left:10px;bottom:10px">◀</button>
@@ -23,27 +26,44 @@ button{position:fixed;width:64px;height:64px;border:2px solid #fff6;border-radiu
 <button id="j" style="right:10px;bottom:10px">Saut</button>
 <button id="x" style="right:80px;bottom:10px">Casser</button>
 <button id="p" style="right:10px;bottom:80px">Poser</button>
-<button id="m" style="left:10px;top:10px;width:80px;height:40px">Menu</button>
+<button id="m" style="left:8px;top:8px;width:80px;height:40px">Menu</button>
 <div id="menu">
   <h1>⭐ BLOCKSTAR</h1>
-  <div>Choisis ton personnage</div>
   <div id="persos" style="display:flex;gap:10px"></div>
   <button class="gros" id="jouer">▶ Jouer</button>
   <button class="petit" id="neuf">Nouveau monde</button>
 </div>
 <script>
-const W=40,H=20,gl=c.getContext('webgl');
+const W=40,H=22,EAU=7,VERRE=10,gl=c.getContext('webgl');
 const PERSOS=[['🦊 Zino','Rapide',5.5,7],['🐸 Lila','Saute haut',4,9],['🤖 Bolt','Équilibré',4.7,8]];
-let perso=+localStorage.getItem('perso')||0, playing=false;
-PERSOS.forEach(([nom,don],i)=>{
-  const e=document.createElement('button');e.className='perso';e.innerHTML=nom+'<br><small>'+don+'</small>';
-  e.onclick=()=>{perso=i;localStorage.setItem('perso',i);mark()};
-  persos.appendChild(e);
-});
-const mark=()=>[...persos.children].forEach((e,i)=>e.classList.toggle('choisi',i==perso));
-mark();
+let perso=+localStorage.getItem('perso')||0, bloc=1, playing=false;
+function choix(parent,list,current,set){
+  list.forEach(e=>{e.onclick=()=>{set(e);[...parent.children].forEach(o=>o.classList.toggle('choisi',o==e))};parent.appendChild(e)});
+  list[current].onclick();
+}
+choix(persos,PERSOS.map(([nom,don])=>{const e=document.createElement('button');e.className='perso';e.innerHTML=nom+'<br><small>'+don+'</small>';return e}),perso,
+  e=>{perso=[...persos.children].indexOf(e);if(perso<0)perso=+localStorage.getItem('perso')||0;localStorage.setItem('perso',perso)});
 jouer.onclick=()=>{menu.style.display='none';playing=true};
 m.onclick=()=>{menu.style.display='flex';playing=false};
+
+// tuiles : 0 herbe, 1 bord d'herbe, 2 terre, 3 pierre, 4 bois, 5 feuilles, 6 sable, 7 eau, 8 planches, 9 brique, 10 verre, 11 charbon, 12 or, 13 diamant
+const atlas=document.createElement('canvas');atlas.width=224;atlas.height=16;
+const g=atlas.getContext('2d');
+[[92,190,70],[134,92,58],[134,92,58],[140,142,152],[122,82,44],[48,140,62],[228,208,140],[52,120,220],[188,142,84],[178,74,60],[200,235,255],[140,142,152],[140,142,152],[140,142,152]].forEach((col,t)=>{
+  for(let x=0;x<16;x++)for(let y=0;y<16;y++){
+    let k=.85+Math.random()*.3, rgb=col;
+    if(t==1&&y<3+x*7%3)rgb=[92,190,70];
+    if(t==4&&x%4==0)k*=.65;
+    if(t==8&&(y%4==0||(x==(y/4|0)*5%16)))k*=.6;
+    if(t==9&&(y%4==0||(x+(y/4|0)*4)%8==0))rgb=[215,205,195];
+    if(t>10&&Math.random()<.16)rgb=[[35,35,40],[255,205,40],[70,240,235]][t-11];
+    if(t==VERRE&&x&&y&&x<15&&y<15&&x+y!=8&&x+y!=10)continue;
+    g.fillStyle='rgb('+rgb.map(v=>v*k|0)+')';g.fillRect(t*16+x,y,1,1);
+  }
+});
+const url=atlas.toDataURL();
+choix(barre,[1,2,3,4,5,6,7,8,9,10].map(t=>{const e=document.createElement('button');e.t=t;
+  e.style.background=`url(${url}) ${-(t==1?1:t)*36}px 0/504px 36px`;return e}),0,e=>bloc=e.t);
 
 let world,pos,yaw,pitch,vy=0,ground=false,last=0;
 const id=(x,y,z)=>x+W*(z+W*y), inside=(x,y,z)=>x>=0&&x<W&&z>=0&&z<W&&y>=0&&y<H;
@@ -53,14 +73,17 @@ function generate(){
   world=Array(W*H*W).fill(0);
   const a=Math.random()*9, b=Math.random()*9;
   for(let x=0;x<W;x++)for(let z=0;z<W;z++){
-    const h=5+Math.round(2*Math.sin(x/6+a)+2*Math.cos(z/7+b));
-    for(let y=0;y<=h;y++)put(x,y,z,y==h?1:y>h-3?2:3);
+    const h=6+Math.round(2.6*Math.sin(x/6+a)+2.6*Math.cos(z/7+b));
+    for(let y=0;y<=h;y++){
+      const r=Math.random();
+      put(x,y,z,y>h-3?(h<6?6:y==h?1:2):r<.05?11:r<.07?12:r<.08?13:3);
+    }
+    for(let y=h+1;y<=5;y++)put(x,y,z,EAU);
   }
-  for(let n=0;n<22;n++){
+  for(let n=0;n<45;n++){
     const x=2+Math.random()*(W-4)|0, z=2+Math.random()*(W-4)|0;
-    if(Math.abs(x-20)<4&&Math.abs(z-20)<4)continue;
     let h=H-1;while(h&&get(x,h,z)!=1)h--;
-    if(!h)continue;
+    if(!h||get(x,h+1,z))continue;
     for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let dy=3;dy<=6;dy++)
       if(dx*dx+dz*dz+(dy-4.3)**2*1.6<6)put(x+dx,h+dy,z+dz,5);
     for(let y=1;y<=4;y++)put(x,h+y,z,4);
@@ -68,21 +91,7 @@ function generate(){
   spawn();save();
 }
 function spawn(){pos=[20.5,H,20.5];yaw=0;pitch=-.25;vy=0}
-const save=()=>localStorage.setItem('monde2',JSON.stringify(world));
-
-// textures dessinées par le code : herbe, bord d'herbe, terre, pierre, bois, feuilles
-const atlas=document.createElement('canvas');atlas.width=96;atlas.height=16;
-const g=atlas.getContext('2d');
-[[92,190,70],[134,92,58],[134,92,58],[140,142,152],[122,82,44],[48,140,62]].forEach((col,t)=>{
-  for(let x=0;x<16;x++)for(let y=0;y<16;y++){
-    let k=.85+Math.random()*.3, rgb=col;
-    if(t==1&&y<3+(x*7%3))rgb=[92,190,70];
-    if(t==4&&x%4==0)k*=.65;
-    if(t==5&&Math.random()<.18)rgb=[110,200,90];
-    g.fillStyle='rgb('+rgb.map(v=>v*k|0)+')';g.fillRect(t*16+x,y,1,1);
-  }
-});
-const TUILES=[0,[0,1,2],[2,2,2],[3,3,3],[4,4,4],[5,5,5]];
+const save=()=>localStorage.setItem('monde3',JSON.stringify(world));
 const faces=[
   [[1,0,0],.8,[[1,0,0],[1,1,0],[1,0,1],[1,1,1]]],
   [[-1,0,0],.8,[[0,0,0],[0,1,0],[0,0,1],[0,1,1]]],
@@ -96,7 +105,7 @@ const prog=gl.createProgram();
 gl.attachShader(prog,shader(gl.VERTEX_SHADER,`attribute vec3 a,t;uniform vec3 eye,R,U,F;uniform float asp;varying vec3 v;varying float far;
 void main(){vec3 d=a-eye;float z=dot(d,F);v=t;far=length(d);gl_Position=vec4(dot(d,R)*1.4/asp,dot(d,U)*1.4,z-.2,z);}`));
 gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,`precision mediump float;uniform sampler2D s;varying vec3 v;varying float far;
-void main(){vec3 col=texture2D(s,v.xy).rgb*v.z;gl_FragColor=vec4(mix(col,vec3(.72,.87,1.),smoothstep(18.,42.,far)),1.);}`));
+void main(){vec4 p=texture2D(s,v.xy);if(p.a<.5)discard;gl_FragColor=vec4(mix(p.rgb*v.z,vec3(.72,.87,1.),smoothstep(18.,40.,far)),1.);}`));
 gl.linkProgram(prog);gl.useProgram(prog);
 gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
 gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas);
@@ -110,21 +119,22 @@ function build(){
   for(let x=0;x<W;x++)for(let y=0;y<H;y++)for(let z=0;z<W;z++){
     const t=get(x,y,z);if(!t)continue;
     faces.forEach(([n,s,q],f)=>{
-      if(get(x+n[0],y+n[1],z+n[2]))return;
-      const tile=TUILES[t][f==2?0:f==3?2:1];
+      const o=get(x+n[0],y+n[1],z+n[2]);
+      if(o==t||(o&&o!=VERRE&&o!=EAU))return;
+      const tile=t!=1?t:f==2?0:f==3?2:1;
       for(const i of [0,1,2,2,1,3]){
         const [a,b,d]=q[i], u=f<2?d:a, w=f==2||f==3?d:1-b;
-        v.push(x+a,y+b,z+d,(tile+.02+u*.96)/6,.02+w*.96,s);
+        v.push(x+a,y+b,z+d,(tile+.02+u*.96)/14,.02+w*.96,s);
       }
     });
   }
   count=v.length/6;
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);
 }
-const saved=localStorage.getItem('monde2');
+const saved=localStorage.getItem('monde3');
 if(saved){world=JSON.parse(saved);spawn()}else generate();
 build();
-neuf.onclick=()=>{if(neuf.textContent!='Toucher encore pour effacer'){neuf.textContent='Toucher encore pour effacer';return}neuf.textContent='Nouveau monde';generate();build()};
+neuf.onclick=()=>{if(neuf.textContent=='Nouveau monde'){neuf.textContent='Toucher encore pour effacer';return}neuf.textContent='Nouveau monde';generate();build()};
 
 const keys={};
 for(const k of ['f','b','l','r','j']){
@@ -141,18 +151,20 @@ const forward=()=>[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*
 function hits(p){
   for(let x=Math.floor(p[0]-.3);x<=Math.floor(p[0]+.3);x++)
   for(let y=Math.floor(p[1]);y<=Math.floor(p[1]+1.7);y++)
-  for(let z=Math.floor(p[2]-.3);z<=Math.floor(p[2]+.3);z++)
-    if(x<0||x>=W||z<0||z>=W||y<0||get(x,y,z))return true;
+  for(let z=Math.floor(p[2]-.3);z<=Math.floor(p[2]+.3);z++){
+    const t=get(x,y,z);
+    if(x<0||x>=W||z<0||z>=W||y<0||(t&&t!=EAU))return true;
+  }
   return false;
 }
 function move(axis,d){const p=[...pos];p[axis]+=d;if(hits(p))return false;pos=p;return true}
 function edit(place){
   const d=forward();let before=null;
   for(let t=0;t<5;t+=.02){
-    const cell=[0,1,2].map(i=>Math.floor(pos[i]+(i==1?1.6:0)+d[i]*t));
-    if(get(...cell)){
+    const cell=[0,1,2].map(i=>Math.floor(pos[i]+(i==1?1.6:0)+d[i]*t)), here=get(...cell);
+    if(here&&here!=EAU){
       if(!place)put(...cell,0);
-      else if(before){put(...before,4);if(hits(pos))put(...before,0)}
+      else if(before){const old=get(...before);put(...before,bloc);if(hits(pos))put(...before,old)}
       build();save();return;
     }
     before=cell;
@@ -164,12 +176,13 @@ p.onpointerdown=()=>edit(true);
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
   if(playing){
-    const [,,vitesse,saut]=PERSOS[perso];
+    const [,,vitesse,saut]=PERSOS[perso], nage=get(...pos.map(Math.floor))==EAU;
     const step=(keys.f?1:0)-(keys.b?1:0), side=(keys.r?1:0)-(keys.l?1:0);
     move(0,(Math.sin(yaw)*step+Math.cos(yaw)*side)*vitesse*dt);
     move(2,(-Math.cos(yaw)*step+Math.sin(yaw)*side)*vitesse*dt);
-    if(keys.j&&ground)vy=saut;
-    vy-=20*dt;ground=false;
+    if(keys.j&&(ground||nage))vy=nage?4:saut;
+    vy-=(nage?6:20)*dt;if(nage)vy=Math.max(vy,-2);
+    ground=false;
     if(!move(1,vy*dt)){ground=vy<0;vy=0}
   }
   if(c.width!=innerWidth||c.height!=innerHeight){c.width=innerWidth;c.height=innerHeight}
