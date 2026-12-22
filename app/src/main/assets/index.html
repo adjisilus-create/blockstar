@@ -2,10 +2,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <style>
-html,body{margin:0;height:100%;overflow:hidden;touch-action:none;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;touch-action:none;user-select:none;font-family:sans-serif;color:#fff}
+body{background:linear-gradient(#3f8efc,#bfe4ff)}
 canvas{width:100%;height:100%;display:block}
-button{position:fixed;width:64px;height:64px;border:0;border-radius:12px;background:#0007;color:#fff;font-size:18px;touch-action:none}
-#plus{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;font-size:28px;pointer-events:none}
+button{position:fixed;width:64px;height:64px;border:2px solid #fff6;border-radius:18px;background:#1a1440aa;color:#fff;font-size:17px;font-weight:bold;touch-action:none}
+#plus{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:28px;pointer-events:none}
+#menu{position:fixed;inset:0;background:linear-gradient(#1a1440ee,#7c4dffcc);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:2}
+#menu h1{margin:0;font-size:52px;color:#ffe082;text-shadow:0 5px 0 #ff4081}
+#menu button{position:static}
+#menu .perso{width:110px;height:80px;font-size:15px}
+#menu .perso.choisi{border:4px solid #ffe082;background:#ff4081}
+#menu .gros{width:240px;height:52px;background:#2ecc71;font-size:22px}
+#menu .petit{width:240px;height:38px;font-size:14px}
 </style>
 <canvas id="c"></canvas><div id="plus">+</div>
 <button id="f" style="left:80px;bottom:80px">▲</button>
@@ -15,59 +23,109 @@ button{position:fixed;width:64px;height:64px;border:0;border-radius:12px;backgro
 <button id="j" style="right:10px;bottom:10px">Saut</button>
 <button id="x" style="right:80px;bottom:10px">Casser</button>
 <button id="p" style="right:10px;bottom:80px">Poser</button>
+<button id="m" style="left:10px;top:10px;width:80px;height:40px">Menu</button>
+<div id="menu">
+  <h1>⭐ BLOCKSTAR</h1>
+  <div>Choisis ton personnage</div>
+  <div id="persos" style="display:flex;gap:10px"></div>
+  <button class="gros" id="jouer">▶ Jouer</button>
+  <button class="petit" id="neuf">Nouveau monde</button>
+</div>
 <script>
-const W=32,H=16,gl=c.getContext('webgl');
-let world=Array(W*H*W).fill(0);
+const W=40,H=20,gl=c.getContext('webgl');
+const PERSOS=[['🦊 Zino','Rapide',5.5,7],['🐸 Lila','Saute haut',4,9],['🤖 Bolt','Équilibré',4.7,8]];
+let perso=+localStorage.getItem('perso')||0, playing=false;
+PERSOS.forEach(([nom,don],i)=>{
+  const e=document.createElement('button');e.className='perso';e.innerHTML=nom+'<br><small>'+don+'</small>';
+  e.onclick=()=>{perso=i;localStorage.setItem('perso',i);mark()};
+  persos.appendChild(e);
+});
+const mark=()=>[...persos.children].forEach((e,i)=>e.classList.toggle('choisi',i==perso));
+mark();
+jouer.onclick=()=>{menu.style.display='none';playing=true};
+m.onclick=()=>{menu.style.display='flex';playing=false};
+
+let world,pos,yaw,pitch,vy=0,ground=false,last=0;
 const id=(x,y,z)=>x+W*(z+W*y), inside=(x,y,z)=>x>=0&&x<W&&z>=0&&z<W&&y>=0&&y<H;
 const get=(x,y,z)=>inside(x,y,z)?world[id(x,y,z)]:0;
 const put=(x,y,z,t)=>{if(inside(x,y,z))world[id(x,y,z)]=t};
 function generate(){
+  world=Array(W*H*W).fill(0);
+  const a=Math.random()*9, b=Math.random()*9;
   for(let x=0;x<W;x++)for(let z=0;z<W;z++){
-    const h=4+Math.floor(1.5*Math.sin(x/5)+1.5*Math.cos(z/6));
+    const h=5+Math.round(2*Math.sin(x/6+a)+2*Math.cos(z/7+b));
     for(let y=0;y<=h;y++)put(x,y,z,y==h?1:y>h-3?2:3);
-    if(x%9==4&&z%11==5){
-      for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(let dy=3;dy<=4;dy++)put(x+dx,h+dy,z+dz,5);
-      for(let y=1;y<=3;y++)put(x,h+y,z,4);
-    }
   }
+  for(let n=0;n<22;n++){
+    const x=2+Math.random()*(W-4)|0, z=2+Math.random()*(W-4)|0;
+    if(Math.abs(x-20)<4&&Math.abs(z-20)<4)continue;
+    let h=H-1;while(h&&get(x,h,z)!=1)h--;
+    if(!h)continue;
+    for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let dy=3;dy<=6;dy++)
+      if(dx*dx+dz*dz+(dy-4.3)**2*1.6<6)put(x+dx,h+dy,z+dz,5);
+    for(let y=1;y<=4;y++)put(x,h+y,z,4);
+  }
+  spawn();save();
 }
-const saved=localStorage.getItem('monde');
-if(saved)world=JSON.parse(saved);else generate();
+function spawn(){pos=[20.5,H,20.5];yaw=0;pitch=-.25;vy=0}
+const save=()=>localStorage.setItem('monde2',JSON.stringify(world));
 
-const colors=[0,[.3,.75,.25],[.55,.36,.2],[.55,.55,.58],[.42,.28,.12],[.15,.5,.18]];
+// textures dessinées par le code : herbe, bord d'herbe, terre, pierre, bois, feuilles
+const atlas=document.createElement('canvas');atlas.width=96;atlas.height=16;
+const g=atlas.getContext('2d');
+[[92,190,70],[134,92,58],[134,92,58],[140,142,152],[122,82,44],[48,140,62]].forEach((col,t)=>{
+  for(let x=0;x<16;x++)for(let y=0;y<16;y++){
+    let k=.85+Math.random()*.3, rgb=col;
+    if(t==1&&y<3+(x*7%3))rgb=[92,190,70];
+    if(t==4&&x%4==0)k*=.65;
+    if(t==5&&Math.random()<.18)rgb=[110,200,90];
+    g.fillStyle='rgb('+rgb.map(v=>v*k|0)+')';g.fillRect(t*16+x,y,1,1);
+  }
+});
+const TUILES=[0,[0,1,2],[2,2,2],[3,3,3],[4,4,4],[5,5,5]];
 const faces=[
   [[1,0,0],.8,[[1,0,0],[1,1,0],[1,0,1],[1,1,1]]],
   [[-1,0,0],.8,[[0,0,0],[0,1,0],[0,0,1],[0,1,1]]],
   [[0,1,0],1,[[0,1,0],[1,1,0],[0,1,1],[1,1,1]]],
-  [[0,-1,0],.45,[[0,0,0],[1,0,0],[0,0,1],[1,0,1]]],
-  [[0,0,1],.65,[[0,0,1],[1,0,1],[0,1,1],[1,1,1]]],
-  [[0,0,-1],.65,[[0,0,0],[1,0,0],[0,1,0],[1,1,0]]]];
+  [[0,-1,0],.5,[[0,0,0],[1,0,0],[0,0,1],[1,0,1]]],
+  [[0,0,1],.68,[[0,0,1],[1,0,1],[0,1,1],[1,1,1]]],
+  [[0,0,-1],.68,[[0,0,0],[1,0,0],[0,1,0],[1,1,0]]]];
+
 function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);return s}
 const prog=gl.createProgram();
-gl.attachShader(prog,shader(gl.VERTEX_SHADER,`attribute vec3 a,col;uniform vec3 eye,R,U,F;uniform float asp;varying vec3 v;
-void main(){vec3 d=a-eye;float z=dot(d,F);v=col;gl_Position=vec4(dot(d,R)*1.4/asp,dot(d,U)*1.4,z-.2,z);}`));
-gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}'));
+gl.attachShader(prog,shader(gl.VERTEX_SHADER,`attribute vec3 a,t;uniform vec3 eye,R,U,F;uniform float asp;varying vec3 v;varying float far;
+void main(){vec3 d=a-eye;float z=dot(d,F);v=t;far=length(d);gl_Position=vec4(dot(d,R)*1.4/asp,dot(d,U)*1.4,z-.2,z);}`));
+gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,`precision mediump float;uniform sampler2D s;varying vec3 v;varying float far;
+void main(){vec3 col=texture2D(s,v.xy).rgb*v.z;gl_FragColor=vec4(mix(col,vec3(.72,.87,1.),smoothstep(18.,42.,far)),1.);}`));
 gl.linkProgram(prog);gl.useProgram(prog);
+gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas);
+for(const [k,v] of [['MIN_FILTER','NEAREST'],['MAG_FILTER','NEAREST'],['WRAP_S','CLAMP_TO_EDGE'],['WRAP_T','CLAMP_TO_EDGE']])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl[v]);
 gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
-['a','col'].forEach((n,i)=>{const l=gl.getAttribLocation(prog,n);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,3,gl.FLOAT,false,24,i*12)});
+['a','t'].forEach((n,i)=>{const l=gl.getAttribLocation(prog,n);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,3,gl.FLOAT,false,24,i*12)});
 const U=n=>gl.getUniformLocation(prog,n);
 let count=0;
 function build(){
   const v=[];
   for(let x=0;x<W;x++)for(let y=0;y<H;y++)for(let z=0;z<W;z++){
     const t=get(x,y,z);if(!t)continue;
-    for(const [n,s,q] of faces){
-      if(get(x+n[0],y+n[1],z+n[2]))continue;
-      const k=s*(.92+((x*7+y*13+z*5)%4)*.027);
-      for(const i of [0,1,2,2,1,3])v.push(x+q[i][0],y+q[i][1],z+q[i][2],colors[t][0]*k,colors[t][1]*k,colors[t][2]*k);
-    }
+    faces.forEach(([n,s,q],f)=>{
+      if(get(x+n[0],y+n[1],z+n[2]))return;
+      const tile=TUILES[t][f==2?0:f==3?2:1];
+      for(const i of [0,1,2,2,1,3]){
+        const [a,b,d]=q[i], u=f<2?d:a, w=f==2||f==3?d:1-b;
+        v.push(x+a,y+b,z+d,(tile+.02+u*.96)/6,.02+w*.96,s);
+      }
+    });
   }
   count=v.length/6;
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);
 }
+const saved=localStorage.getItem('monde2');
+if(saved){world=JSON.parse(saved);spawn()}else generate();
 build();
+neuf.onclick=()=>{if(neuf.textContent!='Toucher encore pour effacer'){neuf.textContent='Toucher encore pour effacer';return}neuf.textContent='Nouveau monde';generate();build()};
 
-let pos=[16.5,12,16.5],yaw=0,pitch=-.3,vy=0,ground=false,last=0;
 const keys={};
 for(const k of ['f','b','l','r','j']){
   const e=document.getElementById(k);
@@ -80,7 +138,6 @@ c.onpointermove=e=>{if(!drag||e.pointerId!=drag.id)return;
   yaw+=(e.clientX-drag.x)*.006;pitch=Math.max(-1.5,Math.min(1.5,pitch-(e.clientY-drag.y)*.006));
   drag.x=e.clientX;drag.y=e.clientY};
 const forward=()=>[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)];
-
 function hits(p){
   for(let x=Math.floor(p[0]-.3);x<=Math.floor(p[0]+.3);x++)
   for(let y=Math.floor(p[1]);y<=Math.floor(p[1]+1.7);y++)
@@ -89,7 +146,6 @@ function hits(p){
   return false;
 }
 function move(axis,d){const p=[...pos];p[axis]+=d;if(hits(p))return false;pos=p;return true}
-
 function edit(place){
   const d=forward();let before=null;
   for(let t=0;t<5;t+=.02){
@@ -97,7 +153,7 @@ function edit(place){
     if(get(...cell)){
       if(!place)put(...cell,0);
       else if(before){put(...before,4);if(hits(pos))put(...before,0)}
-      build();localStorage.setItem('monde',JSON.stringify(world));return;
+      build();save();return;
     }
     before=cell;
   }
@@ -107,15 +163,18 @@ p.onpointerdown=()=>edit(true);
 
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
-  const step=(keys.f?1:0)-(keys.b?1:0), side=(keys.r?1:0)-(keys.l?1:0);
-  move(0,(Math.sin(yaw)*step+Math.cos(yaw)*side)*4*dt);
-  move(2,(-Math.cos(yaw)*step+Math.sin(yaw)*side)*4*dt);
-  if(keys.j&&ground)vy=7;
-  vy-=20*dt;ground=false;
-  if(!move(1,vy*dt)){ground=vy<0;vy=0}
-  if(c.width!=innerWidth){c.width=innerWidth;c.height=innerHeight}
+  if(playing){
+    const [,,vitesse,saut]=PERSOS[perso];
+    const step=(keys.f?1:0)-(keys.b?1:0), side=(keys.r?1:0)-(keys.l?1:0);
+    move(0,(Math.sin(yaw)*step+Math.cos(yaw)*side)*vitesse*dt);
+    move(2,(-Math.cos(yaw)*step+Math.sin(yaw)*side)*vitesse*dt);
+    if(keys.j&&ground)vy=saut;
+    vy-=20*dt;ground=false;
+    if(!move(1,vy*dt)){ground=vy<0;vy=0}
+  }
+  if(c.width!=innerWidth||c.height!=innerHeight){c.width=innerWidth;c.height=innerHeight}
   gl.viewport(0,0,c.width,c.height);
-  gl.enable(gl.DEPTH_TEST);gl.clearColor(.53,.8,.95,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   const s=Math.sin(yaw),k=Math.cos(yaw);
   gl.uniform3f(U('eye'),pos[0],pos[1]+1.6,pos[2]);
   gl.uniform3f(U('R'),k,0,s);
